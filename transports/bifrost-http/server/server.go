@@ -908,7 +908,21 @@ func (s *BifrostHTTPServer) RemoveVirtualKey(ctx context.Context, id string) err
 		return err
 	}
 	s.evictVirtualKeyCaches(id)
+	s.dropVirtualKeyMetrics(id)
 	return nil
+}
+
+// dropVirtualKeyMetrics removes the Prometheus series labelled with a deleted virtual key, so
+// /metrics and memory do not grow with short-lived keys. A no-op when the telemetry plugin
+// is not loaded.
+func (s *BifrostHTTPServer) dropVirtualKeyMetrics(id string) {
+	plugin, err := lib.FindPluginAs[*telemetry.PrometheusPlugin](s.Config, telemetry.PluginName)
+	if err != nil || plugin == nil {
+		return
+	}
+	if n := plugin.DeleteVirtualKeySeries(id); n > 0 {
+		logger.Debug("dropped %d prometheus series for deleted virtual key %s", n, id)
+	}
 }
 
 // ReloadTeam brings a written team into memory and returns its row. The team is refreshed in the
